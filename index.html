@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IMSI 基地臺定位 · 三站交會 · M化車路線規劃</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1720; --panel:#161f2b; --panel2:#1c2836; --line:#2a3a4d;
+    --txt:#e6edf3; --sub:#9fb2c6; --acc:#3ea6ff; --acc2:#ffb648;
+    --cell:#8b5cf6; --gmlc:#22c1c3; --fuse:#ff5da2; --route:#39d98a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:"Noto Sans TC","Segoe UI","PingFang TC",sans-serif;background:var(--bg);color:var(--txt)}
+  #app{display:flex;height:100vh;overflow:hidden}
+  #side{width:388px;min-width:388px;height:100%;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px 14px 40px}
+  #map{flex:1;height:100%}
+  h1{font-size:15px;margin:0 0 2px;letter-spacing:.3px}
+  .sub{font-size:11px;color:var(--sub);margin-bottom:12px;line-height:1.5}
+  .stage{font-size:11px;font-weight:800;color:#0c1420;background:var(--acc);border-radius:5px;padding:2px 7px;margin-right:6px}
+  .stage.s2{background:var(--route)}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px;margin-bottom:11px}
+  .card h2{font-size:12px;margin:0 0 8px;color:var(--acc);letter-spacing:.3px;display:flex;align-items:center;gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  label{display:block;font-size:11px;color:var(--sub);margin:7px 0 3px}
+  input,select{width:100%;background:#0c1420;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:7px 8px;font-size:12px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--acc)}
+  .row{display:flex;gap:7px}.row>div{flex:1}
+  .chk{display:flex;align-items:center;gap:7px;margin-top:8px}
+  .chk input{width:auto}.chk label{margin:0}
+  button{width:100%;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;margin-top:4px}
+  .btn-1{background:linear-gradient(135deg,#3ea6ff,#5d5dff);color:#fff}
+  .btn-2{background:linear-gradient(135deg,#39d98a,#12b886);color:#04231a}
+  .btn-1:hover,.btn-2:hover{filter:brightness(1.08)}
+  .btn-2:disabled{opacity:.4;cursor:not-allowed;filter:none}
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--sub);margin-top:8px}
+  .btn-ghost:hover{border-color:var(--acc);color:var(--txt)}
+  .btn-add{background:transparent;border:1px dashed var(--cell);color:#c4b5fd;padding:8px;font-size:12px}
+  .btn-add:hover{background:#22182f}
+  .btn-gmap{background:#fff;color:#1a73e8;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;padding:11px;border-radius:8px;font-weight:800;font-size:13px}
+  .btn-gmap:hover{background:#eef4ff}
+  .exp{display:flex;gap:7px;margin-top:8px}
+  .exp button{margin:0;background:#0c1420;border:1px solid var(--line);color:var(--sub);font-size:12px}
+  .exp button:hover{border-color:var(--acc2);color:var(--acc2)}
+  #out,#out2{font-size:12px;line-height:1.7}
+  .metric{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #223143}
+  .metric:last-child{border:none}
+  .metric .k{color:var(--sub)}.metric .v{color:var(--txt);font-weight:600}
+  .big{font-size:14px;color:var(--fuse);font-weight:800}
+  .maptoggle{display:flex;gap:6px;margin-top:4px}
+  .maptoggle button{flex:1;margin:0;font-size:11px;padding:8px;background:#0c1420;border:1px solid var(--line);color:var(--sub)}
+  .maptoggle button.on{background:var(--acc2);color:#1a1200;border-color:var(--acc2)}
+  .note{font-size:10.5px;color:var(--sub);line-height:1.5;margin-top:6px}
+  .warnbox{background:#2a1a10;border:1px solid #6b4a1e;color:#ffd39b;font-size:10.5px;padding:8px;border-radius:7px;margin-top:8px;line-height:1.5}
+  .legend{position:absolute;bottom:14px;left:404px;z-index:500;background:rgba(20,28,40,.92);border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:11px;line-height:1.7}
+  .legend .li{display:flex;align-items:center;gap:7px}
+  .cellblk{border:1px solid #33324d;border-radius:8px;padding:9px;margin-bottom:9px;background:#181426;position:relative}
+  .cellblk .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+  .cellblk .hd b{font-size:12px;color:#c4b5fd}
+  .cellL,.gmlcL{display:inline-block;background:#8b5cf6;color:#fff;border-radius:50%;width:20px;height:20px;line-height:20px;text-align:center;font-size:11px;font-weight:900}
+  .cellblk .del{width:auto;margin:0;background:transparent;border:none;color:#ff6b6b;font-size:15px;padding:0 4px;cursor:pointer}
+  .sub2{font-size:10px;color:#7d8ea3;margin:2px 0 0}
+  .leaflet-popup-content{font-size:12px;line-height:1.6}
+  .badge{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <h1>IMSI 基地臺定位 · 三站交會 · M化車路線</h1>
+    <div class="sub">兩階段作業：階段 1 由多個基地臺（可三站交會）與 GMLC 三角定位估算裝置最可能位置；階段 2 產生 M化車 真實行駛路線並可匯入 Google Maps。全部結果可匯出 KML/GPX。</div>
+
+    <div class="card">
+      <h2><span class="dot" style="background:var(--acc2)"></span>底圖</h2>
+      <div class="maptoggle">
+        <button id="mNLSC" class="on" onclick="setBase('nlsc')">國土測繪 EMAP</button>
+        <button id="mLight" onclick="setBase('light')">淺色地圖</button>
+      </div>
+      <div class="note">國土測繪中心 NLSC 政府免費 WMTS；淺色地圖採 CartoDB Positron。</div>
+    </div>
+
+    <!-- 階段一 -->
+    <div class="card">
+      <h2><span class="stage">階段 1</span>基地臺（可多站交會）</h2>
+      <div id="cells"></div>
+      <div class="row">
+        <button class="btn-add" onclick="addCell()" style="flex:2">＋ 新增基地臺（第 2、3 站可三邊交會）</button>
+        <button onclick="clearAll()" style="flex:1;margin-top:4px;background:transparent;border:1px solid #6b4a1e;color:#ffb27a">🗑 一鍵清空</button>
+      </div>
+      <div class="note">單站：以涵蓋圈/扇形/TA 環約束。≥2 站且有 TA 或涵蓋半徑：自動最小平方三邊交會定位。</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot" style="background:var(--gmlc)"></span>GMLC 三角定位（可多筆）</h2>
+      <div class="chk"><input type="checkbox" id="gmlcOn" checked><label for="gmlcOn">納入 GMLC 定位</label></div>
+      <div id="gmlcs"></div>
+      <button class="btn-add" onclick="addGmlc()" style="border-color:var(--gmlc);color:#7fe3e4">＋ 新增 GMLC 定位（B2、B3…）</button>
+      <div class="note">多筆 GMLC 各為獨立定位，會依不確定半徑加權合併。</div>
+    </div>
+
+    <button class="btn-1" onclick="stage1()">① 計算可能位置</button>
+
+    <div class="card" style="margin-top:11px">
+      <h2><span class="dot" style="background:var(--fuse)"></span>階段 1 · 估算結果</h2>
+      <div id="out"><div class="note">輸入座標後按「計算可能位置」。</div></div>
+      <div class="exp" id="exp1" style="display:none">
+        <button onclick="exportKML('est')">⬇ 匯出估算 KML</button>
+        <button onclick="exportGPX('est')">⬇ 匯出估算 GPX</button>
+      </div>
+    </div>
+
+    <!-- 階段二 -->
+    <div class="card">
+      <h2><span class="stage s2">階段 2</span>M化車 行駛路線</h2>
+      <div class="row">
+        <div><label>出發點 Lat（可貼座標）</label><input id="sLat" value="25.052500" oninput="pasteCoord(this,'sLon')"></div>
+        <div><label>出發點 Lon</label><input id="sLon" value="121.510000"></div>
+      </div>
+      <div class="note">或在地圖上按右鍵直接設定出發點。</div>
+      <label>M化車 捕捉有效半徑（m）</label>
+      <input id="catchR" value="250">
+      <label>搜索佈點密度</label>
+      <select id="density">
+        <option value="1">精簡（少停點、路線短）</option>
+        <option value="2" selected>標準</option>
+        <option value="3">綿密（涵蓋完整、路線長）</option>
+      </select>
+      <div class="chk"><input type="checkbox" id="loopBack"><label for="loopBack">巡查後返回出發點（環狀路線）</label></div>
+      <button class="btn-2" id="btn2" onclick="stage2()" disabled>② 產生蛇行掃描路線</button>
+      <div class="row">
+        <button id="gpsBtn" onclick="toggleGPS()" style="flex:1;margin-top:8px;background:#0c1420;border:1px solid var(--line);color:var(--acc)">📍 顯示我的位置</button>
+        <button onclick="markAllVisited(false)" style="flex:1;margin-top:8px;background:#0c1420;border:1px solid var(--line);color:var(--sub)">↺ 重設巡查</button>
+      </div>
+      <div class="note">綠點=待巡查，點一下標為<b style="color:#ffb648">已巡查</b>(變灰)。路線採蛇行掃描，逐排來回不重複繞圈。</div>
+      <a id="gmapLink" class="btn-gmap" style="display:none" target="_blank" rel="noopener">➜ 於 Google Maps 開啟／匯入</a>
+      <div id="out2"></div>
+      <div class="exp" id="exp2" style="display:none">
+        <button onclick="exportKML('route')">⬇ 匯出路線 KML</button>
+        <button onclick="exportGPX('route')">⬇ 匯出路線 GPX</button>
+      </div>
+      <button onclick="clearRoute()" style="margin-top:8px;background:transparent;border:1px solid #6b4a1e;color:#ffb27a">🗑 一鍵清空路線</button>
+    </div>
+
+    <button class="btn-ghost" onclick="fitAll()">重新定位視野</button>
+
+    <div class="warnbox">⚠ 估算區為統計信賴範圍（機率模型），非確切位置。基地臺涵蓋與 GMLC 精度受地形建物影響，實際捕捉以現場 M化車 訊號量測為準，並應依法定程序（通保法／相關令狀）執行。</div>
+  </div>
+  <div id="map"></div>
+</div>
+<div class="legend">
+  <div class="li"><span class="badge" style="background:#8b5cf6;width:16px;height:16px;font-size:10px">A</span>基地臺 A1/A2/A3…</div>
+  <div class="li"><span class="badge" style="background:#22c1c3;width:16px;height:16px;font-size:10px">B</span>GMLC B1/B2/B3…</div>
+  <div class="li"><span class="dot" style="background:var(--fuse)"></span>加權估算 / 95%信賴</div>
+  <div class="li"><span class="dot" style="background:var(--route)"></span>M化車 行駛路線</div>
+</div>
+
+<script>
+/* ===== 底圖 ===== */
+const map=L.map('map',{zoomControl:true}).setView([25.045,121.518],14);
+const nlsc=L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{maxZoom:19,attribution:'© 內政部國土測繪中心 NLSC'});
+const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+const light=L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'});
+nlsc.addTo(map); let nErr=0;
+nlsc.on('tileerror',()=>{if(++nErr>8&&map.hasLayer(nlsc)){map.removeLayer(nlsc);osm.addTo(map);}});
+function setBase(w){[nlsc,osm,light].forEach(l=>map.hasLayer(l)&&map.removeLayer(l));
+  document.getElementById('mNLSC').classList.toggle('on',w==='nlsc');
+  document.getElementById('mLight').classList.toggle('on',w==='light');
+  if(w==='nlsc'){nErr=0;nlsc.addTo(map);}else light.addTo(map);}
+
+/* ===== 幾何 ===== */
+const R=6371000,D2R=Math.PI/180,R2D=180/Math.PI;
+function hav(a,b){const dLat=(b[0]-a[0])*D2R,dLon=(b[1]-a[1])*D2R,la1=a[0]*D2R,la2=b[0]*D2R;
+  const h=Math.sin(dLat/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function dest(p,brg,dist){const d=dist/R,t=brg*D2R,la1=p[0]*D2R,lo1=p[1]*D2R;
+  const la2=Math.asin(Math.sin(la1)*Math.cos(d)+Math.cos(la1)*Math.sin(d)*Math.cos(t));
+  const lo2=lo1+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(la1),Math.cos(d)-Math.sin(la1)*Math.sin(la2));
+  return [la2*R2D,lo2*R2D];}
+function bearing(a,b){const y=Math.sin((b[1]-a[1])*D2R)*Math.cos(b[0]*D2R);
+  const x=Math.cos(a[0]*D2R)*Math.sin(b[0]*D2R)-Math.sin(a[0]*D2R)*Math.cos(b[0]*D2R)*Math.cos((b[1]-a[1])*D2R);
+  return (Math.atan2(y,x)*R2D+360)%360;}
+function toXY(p,o){return[(p[1]-o.lon)*D2R*R*Math.cos(o.lat*D2R),(p[0]-o.lat)*D2R*R];}
+function toLL(xy,o){return[o.lat+xy[1]/R*R2D,o.lon+xy[0]/(R*Math.cos(o.lat*D2R))*R2D];}
+function fmt(p){return p[0].toFixed(6)+', '+p[1].toFixed(6);}
+
+/* ===== 基地臺清單 (動態) ===== */
+let cellSeq=0;
+const cellDefaults=[
+  {lat:'25.047820',lon:'121.517081',r:'1200'},
+  {lat:'25.041500',lon:'121.514500',r:'1000'},
+  {lat:'25.044800',lon:'121.526500',r:'1100'}
+];
+function cellLabel(n){return 'A'+(n+1);}   // 基地臺 A1,A2,A3…
+function gmlcLabel(n){return 'B'+(n+1);}   // GMLC   B1,B2,B3…
+/* 貼上 "lat, lon" 自動拆分到經緯度兩欄（相容 Google Maps 右鍵複製） */
+function pasteCoord(inp,lonId){
+  const v=inp.value;
+  const m=v.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m){inp.value=m[1];const lonEl=document.getElementById(lonId);if(lonEl)lonEl.value=m[2];}
+}
+function addCell(preset){
+  const i=cellSeq++;
+  const d=preset||cellDefaults[i]||{lat:'',lon:'',r:'1000'};
+  const div=document.createElement('div');
+  div.className='cellblk'; div.id='cell'+i;
+  div.innerHTML=`
+    <div class="hd"><b>基地臺 <span class="cellL">A1</span></b><button class="del" onclick="delCell(${i})" title="刪除">✕</button></div>
+    <label>緯度 Lat（可直接貼 Google Maps 座標）</label>
+    <input id="cLat${i}" value="${d.lat}" placeholder="貼上如 24.9933, 121.5572" oninput="pasteCoord(this,'cLon${i}')">
+    <label>經度 Lon</label><input id="cLon${i}" value="${d.lon}">
+    <label>涵蓋半徑（m）— 密集市區 250–800／市區 500–1500／郊區 1500–5000／鄉村 5000+</label><input id="cR${i}" value="${d.r}">
+    <div class="chk"><input type="checkbox" id="sec${i}" onchange="document.getElementById('secBox${i}').style.display=this.checked?'block':'none'"><label for="sec${i}">扇形天線（三扇區）</label></div>
+    <div id="secBox${i}" style="display:none">
+      <div class="row"><div><label>主波束方位角 °</label><input id="az${i}" value="120"></div>
+      <div><label>波束寬 °</label><input id="bw${i}" value="120"></div></div>
+    </div>
+    <div class="chk"><input type="checkbox" id="ta${i}" onchange="document.getElementById('taBox${i}').style.display=this.checked?'block':'none'"><label for="ta${i}">已知 Timing Advance 距離</label></div>
+    <div id="taBox${i}" style="display:none">
+      <div class="row"><div><label>TA 距離（m）</label><input id="taD${i}" value="550"></div>
+      <div><label>環寬 ±（m）</label><input id="taW${i}" value="280"></div></div>
+      <div class="sub2">交會定位以 TA 距離為主；無 TA 時以涵蓋半徑近似。</div>
+    </div>`;
+  document.getElementById('cells').appendChild(div);
+  relabelCells();
+}
+function relabelCells(){ // 依畫面上下順序標 A1/A2/A3…
+  document.querySelectorAll('#cells .cellblk').forEach((bl,k)=>{
+    const sp=bl.querySelector('.cellL');if(sp)sp.textContent=cellLabel(k);
+  });
+}
+function delCell(i){const el=document.getElementById('cell'+i);if(el)el.remove();relabelCells();}
+
+/* ===== GMLC 清單 (動態，B 系列) ===== */
+let gmlcSeq=0;
+const gmlcDefaults=[{lat:'25.043100',lon:'121.522900',r:'180'}];
+function addGmlc(preset){
+  const i=gmlcSeq++;
+  const d=preset||gmlcDefaults[i]||{lat:'',lon:'',r:'180'};
+  const div=document.createElement('div');
+  div.className='cellblk gmlcblk'; div.id='gmlc'+i;
+  div.innerHTML=`
+    <div class="hd"><b>GMLC <span class="gmlcL" style="background:#22c1c3">B1</span></b><button class="del" onclick="delGmlc(${i})" title="刪除">✕</button></div>
+    <label>緯度 Lat（可直接貼 Google Maps 座標）</label>
+    <input id="gLat${i}" value="${d.lat}" placeholder="貼上如 24.9933, 121.5572" oninput="pasteCoord(this,'gLon${i}')">
+    <label>經度 Lon</label><input id="gLon${i}" value="${d.lon}">
+    <label>不確定半徑（m）— 都會 50–300</label><input id="gR${i}" value="${d.r}">`;
+  document.getElementById('gmlcs').appendChild(div);
+  relabelGmlcs();
+}
+function relabelGmlcs(){
+  document.querySelectorAll('#gmlcs .gmlcblk').forEach((bl,k)=>{
+    const sp=bl.querySelector('.gmlcL');if(sp)sp.textContent=gmlcLabel(k);
+  });
+}
+function delGmlc(i){const el=document.getElementById('gmlc'+i);if(el)el.remove();relabelGmlcs();}
+function readGmlcs(){
+  const arr=[];
+  document.querySelectorAll('#gmlcs .gmlcblk').forEach(bl=>{
+    const i=bl.id.replace('gmlc','');
+    const lat=parseFloat(document.getElementById('gLat'+i).value);
+    const lon=parseFloat(document.getElementById('gLon'+i).value);
+    if(isNaN(lat)||isNaN(lon))return;
+    const r=parseFloat(document.getElementById('gR'+i).value)||180;
+    arr.push({p:[lat,lon],r});
+  });
+  return arr;
+}
+function readCells(){
+  const arr=[];
+  document.querySelectorAll('#cells .cellblk').forEach(bl=>{
+    const i=bl.id.replace('cell','');
+    const lat=parseFloat(document.getElementById('cLat'+i).value);
+    const lon=parseFloat(document.getElementById('cLon'+i).value);
+    if(isNaN(lat)||isNaN(lon))return;
+    const r=parseFloat(document.getElementById('cR'+i).value)||1000;
+    const c={idx:i,p:[lat,lon],r};
+    c.sector=document.getElementById('sec'+i).checked;
+    if(c.sector){c.az=parseFloat(document.getElementById('az'+i).value);c.bw=parseFloat(document.getElementById('bw'+i).value);}
+    c.hasTA=document.getElementById('ta'+i).checked;
+    if(c.hasTA){c.taD=parseFloat(document.getElementById('taD'+i).value);c.taW=parseFloat(document.getElementById('taW'+i).value);}
+    arr.push(c);
+  });
+  return arr;
+}
+
+/* ===== 圖層 ===== */
+const G1=L.layerGroup().addTo(map),G2=L.layerGroup().addTo(map);
+let EST=null,ROUTE=null,lastFit=[];
+function badgeIcon(t,c){return L.divIcon({className:'',html:`<div class="badge" style="background:${c}">${t}</div>`,iconSize:[26,26],iconAnchor:[13,13]});}
+function numIcon(n,c){return L.divIcon({className:'',html:`<div class="badge" style="background:${c};width:22px;height:22px;font-size:11px">${n}</div>`,iconSize:[22,22],iconAnchor:[11,11]});}
+function drawSector(c,r,az,bw,col){const pts=[c];for(let a=az-bw/2;a<=az+bw/2;a+=2)pts.push(dest(c,a,r));pts.push(c);
+  L.polygon(pts,{color:col,weight:1.5,fillColor:col,fillOpacity:.12,dashArray:'4 4'}).addTo(G1);}
+
+/* ===== 三邊交會：最小平方 (Gauss-Newton) ===== */
+function trilaterate(stations,o){
+  // stations: [{xy:[x,y], d:距離, w:權重}]
+  // 初始猜測 = 權重形心
+  let sx=0,sy=0,sw=0;
+  stations.forEach(s=>{sx+=s.xy[0]*s.w;sy+=s.xy[1]*s.w;sw+=s.w;});
+  let x=sx/sw,y=sy/sw;
+  for(let it=0;it<40;it++){
+    // 殘差 r_i = dist(x,station_i) - d_i ; 對 x,y 做加權最小平方
+    let JtJ=[[0,0],[0,0]],Jtr=[0,0];
+    stations.forEach(s=>{
+      const dx=x-s.xy[0],dy=y-s.xy[1];
+      const ri=Math.hypot(dx,dy);
+      if(ri<1e-6)return;
+      const gx=dx/ri,gy=dy/ri;           // ∂ri/∂x, ∂ri/∂y
+      const res=ri-s.d, w=s.w;
+      JtJ[0][0]+=w*gx*gx;JtJ[0][1]+=w*gx*gy;JtJ[1][0]+=w*gy*gx;JtJ[1][1]+=w*gy*gy;
+      Jtr[0]+=w*gx*res;Jtr[1]+=w*gy*res;
+    });
+    const det=JtJ[0][0]*JtJ[1][1]-JtJ[0][1]*JtJ[1][0];
+    if(Math.abs(det)<1e-9)break;
+    const dx=(Jtr[0]*JtJ[1][1]-Jtr[1]*JtJ[0][1])/det;
+    const dy=(JtJ[0][0]*Jtr[1]-JtJ[1][0]*Jtr[0])/det;
+    x-=dx;y-=dy;
+    if(Math.hypot(dx,dy)<0.01)break;
+  }
+  // 殘差 RMS → 定位不確定
+  let ss=0;stations.forEach(s=>{const ri=Math.hypot(x-s.xy[0],y-s.xy[1]);ss+=(ri-s.d)**2;});
+  const rms=Math.sqrt(ss/stations.length);
+  return {xy:[x,y],rms};
+}
+
+/* ===== 階段一 ===== */
+function stage1(){
+  G1.clearLayers();G2.clearLayers();
+  document.getElementById('gmapLink').style.display='none';
+  document.getElementById('out2').innerHTML='';document.getElementById('exp2').style.display='none';
+  const cells=readCells();
+  if(!cells.length){alert('請至少輸入一個基地臺座標');return;}
+  const useG=document.getElementById('gmlcOn').checked;
+  const gmlcs=useG?readGmlcs():[];
+  const o={lat:cells[0].p[0],lon:cells[0].p[1]};
+
+  // 繪各基地臺
+  cells.forEach((c,k)=>{
+    if(c.sector) drawSector(c.p,c.r,c.az,c.bw,'#8b5cf6');
+    else L.circle(c.p,{radius:c.r,color:'#8b5cf6',weight:1.3,fillColor:'#8b5cf6',fillOpacity:.08,dashArray:'4 4'}).addTo(G1);
+    if(c.hasTA){
+      L.circle(c.p,{radius:c.taD,color:'#e6c34a',weight:1.4,fill:false}).addTo(G1);
+      L.circle(c.p,{radius:c.taD+c.taW,color:'#c9a227',weight:1,fill:false,dashArray:'2 4'}).addTo(G1);
+      L.circle(c.p,{radius:Math.max(1,c.taD-c.taW),color:'#c9a227',weight:1,fill:false,dashArray:'2 4'}).addTo(G1);
+    }
+    L.marker(c.p,{icon:badgeIcon(cellLabel(k),'#8b5cf6')}).addTo(G1)
+      .bindPopup(`<b>基地臺 ${cellLabel(k)}</b><br>${fmt(c.p)}<br>涵蓋 ${c.r} m`+(c.sector?`<br>扇形 ${c.az}°±${c.bw/2}°`:'')+(c.hasTA?`<br>TA ${c.taD}±${c.taW} m`:''));
+  });
+
+  // 融合來源集合
+  let srcs=[];  // {p,sigma,name}
+  let method='';
+  const measured=cells.filter(c=>c.hasTA||true); // 皆可提供距離約束
+  if(cells.length>=2){
+    // 三邊交會：每站距離 = TA距離(優先) 或 涵蓋半徑；權重 = 1/σ²
+    const st=cells.map(c=>{
+      const d=c.hasTA?c.taD:c.r;
+      const sg=c.hasTA?c.taW:c.r/2;
+      return {xy:toXY(c.p,o),d,w:1/(sg*sg),sg};
+    });
+    const tri=trilaterate(st,o);
+    const triLL=toLL(tri.xy,o);
+    const triSigma=Math.max(tri.rms,30); // 下限 30m 避免過度樂觀
+    srcs.push({p:triLL,sigma:triSigma,name:'三站交會'});
+    method=`${cells.length} 站三邊交會（最小平方，殘差 RMS ${Math.round(tri.rms)} m）`;
+    L.circleMarker(triLL,{radius:5,color:'#fff',weight:1.5,fillColor:'#8b5cf6',fillOpacity:1}).addTo(G1)
+      .bindPopup('<b>三站交會解</b><br>'+fmt(triLL)+'<br>殘差 RMS '+Math.round(tri.rms)+' m');
+  }else{
+    // 單站：代表點取涵蓋中心(有TA且有GMLC時朝GMLC落在TA環)
+    const c=cells[0];let cp=c.p.slice(),sg=c.hasTA?c.taW:c.r/2;
+    if(c.hasTA&&gmlcs.length)cp=dest(c.p,bearing(c.p,gmlcs[0].p),c.taD);
+    srcs.push({p:cp,sigma:sg,name:'單一基地臺'});
+    method='單一基地臺約束';
+  }
+  gmlcs.forEach((g,k)=>srcs.push({p:g.p,sigma:g.r,name:gmlcLabel(k)}));
+
+  // 反變異數加權融合
+  let sw=0,sx=0,sy=0;
+  srcs.forEach(s=>{const w=1/(s.sigma*s.sigma),xy=toXY(s.p,o);sw+=w;sx+=w*xy[0];sy+=w*xy[1];});
+  const fuse=toLL([sx/sw,sy/sw],o);
+  const sig=Math.sqrt(1/sw),r95=sig*2.4477,r50=sig*1.1774;
+
+  gmlcs.forEach((g,k)=>{
+    L.circle(g.p,{radius:g.r,color:'#22c1c3',weight:1.5,fillColor:'#22c1c3',fillOpacity:.13}).addTo(G1);
+    L.marker(g.p,{icon:badgeIcon(gmlcLabel(k),'#22c1c3')}).addTo(G1).bindPopup('<b>GMLC '+gmlcLabel(k)+'</b><br>'+fmt(g.p)+'<br>不確定 '+g.r+' m');
+  });
+  L.circle(fuse,{radius:r95,color:'#ff5da2',weight:2,fillColor:'#ff5da2',fillOpacity:.10}).addTo(G1).bindTooltip('95% 信賴 r='+Math.round(r95)+'m');
+  L.circle(fuse,{radius:r50,color:'#ff5da2',weight:1,dashArray:'3 3',fill:false}).addTo(G1);
+  L.circleMarker(fuse,{radius:7,color:'#fff',weight:2,fillColor:'#ff5da2',fillOpacity:1}).addTo(G1)
+    .bindPopup('<b>★ 最可能位置</b><br>'+fmt(fuse)+'<br>CEP50 '+Math.round(r50)+'m｜95% '+Math.round(r95)+'m');
+
+  EST={pos:fuse,r50,r95,cells,gmlcs,method};
+  let h='';
+  h+=`<div class="metric"><span class="k">★ 最可能位置</span><span class="v big">${fuse[0].toFixed(6)}, ${fuse[1].toFixed(6)}</span></div>`;
+  h+=`<div class="metric"><span class="k">定位方法</span><span class="v" style="font-size:11px">${method}</span></div>`;
+  h+=`<div class="metric"><span class="k">CEP50 半徑</span><span class="v">${Math.round(r50)} m</span></div>`;
+  h+=`<div class="metric"><span class="k">95% 信賴半徑</span><span class="v">${Math.round(r95)} m</span></div>`;
+  h+=`<div class="metric"><span class="k">95% 信賴面積</span><span class="v">${(Math.PI*r95*r95/1e6).toFixed(3)} km²</span></div>`;
+  h+=`<div class="metric"><span class="k">定位來源</span><span class="v">${cells.length} 基地臺${gmlcs.length?' + '+gmlcs.length+' GMLC':''}</span></div>`;
+  h+=`<div class="note">✔ 階段 1 完成，可進行階段 2 路線規劃或匯出 KML/GPX。</div>`;
+  document.getElementById('out').innerHTML=h;
+  document.getElementById('exp1').style.display='flex';
+  document.getElementById('btn2').disabled=false;
+  lastFit=cells.map(c=>c.p).concat([fuse]).concat(gmlcs.map(g=>g.p));
+  fitAll();
+}
+
+/* ===== 階段二：蛇行掃描路線 ===== */
+let wpMarkers=[];      // 途經點 marker 參考(供標記已巡查)
+function arrowIcon(brg){return L.divIcon({className:'',html:`<div style="transform:rotate(${brg}deg);color:#39d98a;font-size:16px;font-weight:900;text-shadow:0 0 3px #04231a">▲</div>`,iconSize:[16,16],iconAnchor:[8,8]});}
+function toggleVisited(idx){
+  const m=wpMarkers[idx];if(!m)return;m.visited=!m.visited;
+  m.marker.setIcon(m.visited?numIcon('✓','#8895a6'):numIcon(idx+1,'#12b886'));
+  updateVisitedCount();
+}
+function markAllVisited(v){wpMarkers.forEach((m,i)=>{m.visited=v;m.marker.setIcon(v?numIcon('✓','#8895a6'):numIcon(i+1,'#12b886'));});updateVisitedCount();}
+function updateVisitedCount(){
+  const el=document.getElementById('visitedCnt');if(!el)return;
+  const done=wpMarkers.filter(m=>m.visited).length;
+  el.innerHTML=`已巡查 <b style="color:#ffb648">${done}</b> / ${wpMarkers.length} 點`;
+}
+
+async function stage2(){
+  if(!EST){alert('請先執行階段 1');return;}
+  G2.clearLayers();wpMarkers=[];
+  const start=[parseFloat(document.getElementById('sLat').value),parseFloat(document.getElementById('sLon').value)];
+  const catchR=parseFloat(document.getElementById('catchR').value);
+  const dens=parseInt(document.getElementById('density').value);
+  const loop=document.getElementById('loopBack').checked;
+  const o={lat:EST.pos[0],lon:EST.pos[1]};
+  const step=catchR*(dens===1?2.2:dens===2?1.6:1.15);
+  const reach=Math.max(EST.r95,catchR);
+  const c0=toXY(EST.pos,o);
+
+  // 蛇行(serpentine/boustrophedon)：逐排掃描，每排反向 → 不重複繞圈
+  let ordered=[],toggle=false;
+  for(let y=-reach;y<=reach;y+=step){
+    let rowpts=[];
+    for(let x=-reach;x<=reach;x+=step) if(x*x+y*y<=reach*reach) rowpts.push([x,y]);
+    if(!rowpts.length)continue;
+    if(toggle) rowpts.reverse();          // 交替方向形成 S 形
+    toggle=!toggle;
+    rowpts.forEach(pt=>ordered.push(toLL([c0[0]+pt[0],c0[1]+pt[1]],o)));
+  }
+  if(!ordered.length)ordered=[EST.pos];
+  // 讓起點端最接近 M化車 出發點(否則整段反轉)
+  if(hav(start,ordered[0])>hav(start,ordered[ordered.length-1])) ordered.reverse();
+
+  const grid=ordered;                      // 掃描點即巡查序列
+  // Google Maps 途經點(≤9)沿掃描序列等距抽樣
+  const MAXWP=9;let sample=ordered;
+  if(ordered.length>MAXWP){const s=(ordered.length-1)/(MAXWP-1);sample=[];for(let i=0;i<MAXWP;i++)sample.push(ordered[Math.round(i*s)]);}
+
+  // 捕捉涵蓋圈
+  grid.forEach(pt=>L.circle(pt,{radius:catchR,color:'#39d98a',weight:.7,fillColor:'#39d98a',fillOpacity:.05}).addTo(G2));
+  // 巡查序列點(可點擊標記已巡查)
+  ordered.forEach((pt,i)=>{
+    const mk=L.marker(pt,{icon:numIcon(i+1,'#12b886')}).addTo(G2).bindPopup('巡查點 '+(i+1)+'<br>'+fmt(pt)+'<br><i>點圖示可標記已巡查</i>');
+    const rec={marker:mk,visited:false};
+    mk.on('click',()=>toggleVisited(i));
+    wpMarkers.push(rec);
+  });
+  L.marker(start,{icon:numIcon('起','#3ea6ff')}).addTo(G2).bindPopup('<b>M化車 出發點</b><br>'+fmt(start));
+
+  // 方向箭頭(沿掃描序列每段中點)
+  let seq=[start,...ordered]; if(loop)seq.push(start);
+  for(let i=0;i<seq.length-1;i++){
+    const mid=[(seq[i][0]+seq[i+1][0])/2,(seq[i][1]+seq[i+1][1])/2];
+    L.marker(mid,{icon:arrowIcon(bearing(seq[i],seq[i+1])),interactive:false}).addTo(G2);
+  }
+
+  const straight=L.polyline(seq,{color:'#39d98a',weight:2,opacity:.4,dashArray:'6 6'}).addTo(G2);
+  document.getElementById('out2').innerHTML=`<div class="note">路線計算中…（查詢真實道路路徑）</div>`;
+
+  // OSRM 真實道路(整條掃描序列)
+  let realLen=null,realDur=null,realDrawn=false,routeLine=seq.slice();
+  try{
+    const coords=seq.map(p=>p[1]+','+p[0]).join(';');
+    const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+    const j=await r.json();
+    if(j.routes&&j.routes[0]){
+      const line=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+      G2.removeLayer(straight);
+      L.polyline(line,{color:'#39d98a',weight:4,opacity:.9}).addTo(G2);
+      realLen=j.routes[0].distance;realDur=j.routes[0].duration;realDrawn=true;routeLine=line;
+    }
+  }catch(e){}
+
+  const gurl='https://www.google.com/maps/dir/?api=1&origin='+start[0]+','+start[1]
+    +'&destination='+(loop?start[0]+','+start[1]:sample[sample.length-1][0]+','+sample[sample.length-1][1])
+    +'&waypoints='+(loop?sample:sample.slice(0,-1)).map(p=>p[0]+','+p[1]).join('%7C')+'&travelmode=driving';
+  const a=document.getElementById('gmapLink');a.href=gurl;a.style.display='flex';
+
+  let sl=hav(start,ordered[0]);for(let i=1;i<ordered.length;i++)sl+=hav(ordered[i-1],ordered[i]);if(loop)sl+=hav(ordered[ordered.length-1],start);
+  ROUTE={start,wp:ordered,sample,line:routeLine,catchR,loop};
+  let h='';
+  h+=`<div class="metric"><span class="k">巡查點數(蛇行序列)</span><span class="v">${ordered.length} 點</span></div>`;
+  h+=`<div class="metric"><span class="k" id="visitedCnt">已巡查 0 / ${ordered.length} 點</span><span class="v"></span></div>`;
+  h+=`<div class="metric"><span class="k">Google Maps 途經點</span><span class="v">${sample.length} 點${loop?'(環狀)':''}</span></div>`;
+  if(realDrawn){
+    h+=`<div class="metric"><span class="k">實際道路距離</span><span class="v">${(realLen/1000).toFixed(2)} km</span></div>`;
+    h+=`<div class="metric"><span class="k">預估行駛時間</span><span class="v">${Math.round(realDur/60)} 分</span></div>`;
+  }else{
+    h+=`<div class="metric"><span class="k">路線長(直線估)</span><span class="v">${(sl/1000).toFixed(2)} km</span></div>`;
+    h+=`<div class="note" style="color:#ffd39b">道路路徑服務暫無回應，改用直線估算；Google Maps 連結仍依真實道路計算。</div>`;
+  }
+  h+=`<div class="note">依 起→1→2… 蛇行順序行駛，逐排來回涵蓋不重疊。每點停留量測 IMSI/RSSI，走過即點圖示標記，避免重複繞行。</div>`;
+  document.getElementById('out2').innerHTML=h;
+  document.getElementById('exp2').style.display='flex';
+  lastFit=EST?[EST.pos,start].concat(ordered):[start];fitAll();
+}
+
+/* ===== 即時 GPS 定位(供 M化車 現場對照自身位置) ===== */
+let gpsWatch=null,gpsMarker=null;
+function toggleGPS(){
+  const btn=document.getElementById('gpsBtn');
+  if(gpsWatch!==null){navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;if(gpsMarker){map.removeLayer(gpsMarker);gpsMarker=null;}btn.style.color='var(--acc)';btn.textContent='📍 顯示我的位置';return;}
+  if(!navigator.geolocation){alert('此裝置/瀏覽器不支援定位');return;}
+  btn.textContent='📍 定位中…';
+  let first=true;
+  gpsWatch=navigator.geolocation.watchPosition(pos=>{
+    const p=[pos.coords.latitude,pos.coords.longitude];
+    // 首次定位即帶入 M化車 出發點
+    if(first){
+      document.getElementById('sLat').value=p[0].toFixed(6);
+      document.getElementById('sLon').value=p[1].toFixed(6);
+      first=false;
+    }
+    if(!gpsMarker){
+      gpsMarker=L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map).bindPopup('我的位置(M化車) · 已設為出發點');
+      map.setView(p,16);
+    }else gpsMarker.setLatLng(p);
+    btn.textContent='📍 定位中(點此關閉)';btn.style.color='#39d98a';
+  },err=>{alert('定位失敗：'+err.message+'（需 HTTPS 且允許定位權限）');btn.textContent='📍 顯示我的位置';gpsWatch=null;},
+  {enableHighAccuracy:true,maximumAge:2000});
+}
+
+/* ===== 清空路線(保留階段一定位) ===== */
+function clearRoute(){
+  G2.clearLayers();wpMarkers=[];ROUTE=null;
+  document.getElementById('out2').innerHTML='<div class="note">路線已清空，可重設參數後再產生。</div>';
+  document.getElementById('exp2').style.display='none';
+  document.getElementById('gmapLink').style.display='none';
+}
+
+/* ===== 一鍵清空(全部) ===== */
+function clearAll(){
+  if(!confirm('確定清空所有輸入與結果？'))return;
+  document.getElementById('cells').innerHTML='';cellSeq=0;
+  addCell({lat:'',lon:'',r:'1000'});
+  document.getElementById('gmlcs').innerHTML='';gmlcSeq=0;
+  addGmlc({lat:'',lon:'',r:'180'});
+  document.getElementById('sLat').value='';document.getElementById('sLon').value='';document.getElementById('catchR').value='250';
+  G1.clearLayers();G2.clearLayers();wpMarkers=[];
+  EST=null;ROUTE=null;lastFit=[];
+  document.getElementById('out').innerHTML='<div class="note">已清空。輸入座標後按「計算可能位置」。</div>';
+  document.getElementById('out2').innerHTML='';
+  document.getElementById('exp1').style.display='none';document.getElementById('exp2').style.display='none';
+  document.getElementById('gmapLink').style.display='none';
+  document.getElementById('btn2').disabled=true;
+}
+
+function fitAll(){if(lastFit.length)map.fitBounds(L.latLngBounds(lastFit).pad(0.25));}
+map.on('contextmenu',e=>{
+  document.getElementById('sLat').value=e.latlng.lat.toFixed(6);
+  document.getElementById('sLon').value=e.latlng.lng.toFixed(6);
+  L.popup().setLatLng(e.latlng).setContent('已設為 M化車 出發點').openOn(map);
+});
+
+/* ===== KML / GPX 匯出 ===== */
+function dl(name,text,mime){
+  const b=new Blob([text],{type:mime});const u=URL.createObjectURL(b);
+  const a=document.createElement('a');a.href=u;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(u),1500);
+}
+function circlePts(center,rad,n){ // 產生圓周經緯度串(給KML polygon)
+  const arr=[];for(let i=0;i<=n;i++){const a=i/n*360;const p=dest(center,a,rad);arr.push(p);}return arr;}
+function ts(){const d=new Date();return d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2)+'_'+('0'+d.getHours()).slice(-2)+('0'+d.getMinutes()).slice(-2);}
+
+function exportKML(kind){
+  if(!EST){alert('請先執行階段 1');return;}
+  let pm='';
+  const P=(name,p,desc)=>`<Placemark><name>${name}</name>${desc?`<description>${desc}</description>`:''}<Point><coordinates>${p[1]},${p[0]},0</coordinates></Point></Placemark>`;
+  const poly=(name,pts,color)=>`<Placemark><name>${name}</name><Style><LineStyle><color>${color}</color><width>2</width></LineStyle><PolyStyle><color>33${color.slice(2)}</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${pts.map(p=>p[1]+','+p[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+  const lineStr=(name,pts,color)=>`<Placemark><name>${name}</name><Style><LineStyle><color>${color}</color><width>4</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${pts.map(p=>p[1]+','+p[0]+',0').join(' ')}</coordinates></LineString></Placemark>`;
+  // 估算相關
+  EST.cells.forEach((c,k)=>pm+=P('基地臺'+cellLabel(k),c.p,'涵蓋 '+c.r+'m'));
+  EST.gmlcs.forEach((g,k)=>pm+=P('GMLC'+gmlcLabel(k),g.p,'不確定 '+g.r+'m'));
+  pm+=P('★ 最可能位置',EST.pos,'CEP50 '+Math.round(EST.r50)+'m / 95% '+Math.round(EST.r95)+'m｜'+EST.method);
+  pm+=poly('95% 信賴區',circlePts(EST.pos,EST.r95,72),'ffff5da2');
+  pm+=poly('CEP50',circlePts(EST.pos,EST.r50,72),'ffff5da2');
+  let fname='IMSI估算_';
+  if(kind==='route'){
+    if(!ROUTE){alert('請先執行階段 2');return;}
+    pm+=P('M化車出發點',ROUTE.start);
+    ROUTE.wp.forEach((p,i)=>pm+=P('途經點'+(i+1),p));
+    pm+=lineStr('M化車行駛路線',ROUTE.line,'ff39d98a');
+    fname='M化車路線_';
+  }
+  const kml=`<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>IMSI 定位${kind==='route'?' · M化車路線':''}</name>${pm}</Document></kml>`;
+  dl(fname+ts()+'.kml',kml,'application/vnd.google-earth.kml+xml');
+}
+
+function exportGPX(kind){
+  if(!EST){alert('請先執行階段 1');return;}
+  let wpt='',trk='';
+  const W=(name,p)=>`<wpt lat="${p[0]}" lon="${p[1]}"><name>${name}</name></wpt>`;
+  EST.cells.forEach((c,k)=>wpt+=W('基地臺'+cellLabel(k),c.p));
+  EST.gmlcs.forEach((g,k)=>wpt+=W('GMLC'+gmlcLabel(k),g.p));
+  wpt+=W('最可能位置(95%r='+Math.round(EST.r95)+'m)',EST.pos);
+  let fname='IMSI估算_';
+  if(kind==='route'){
+    if(!ROUTE){alert('請先執行階段 2');return;}
+    wpt+=W('M化車出發點',ROUTE.start);
+    ROUTE.wp.forEach((p,i)=>wpt+=W('途經點'+(i+1),p));
+    trk=`<trk><name>M化車行駛路線</name><trkseg>${ROUTE.line.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"></trkpt>`).join('')}</trkseg></trk>`;
+    fname='M化車路線_';
+  }
+  const gpx=`<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="IMSI定位模擬器" xmlns="http://www.topografix.com/GPX/1/1">${wpt}${trk}</gpx>`;
+  dl(fname+ts()+'.gpx',gpx,'application/gpx+xml');
+}
+
+/* 初始：載入 3 個示範基地臺 + 1 筆 GMLC 並計算 */
+addCell();addCell();addCell();
+addGmlc();
+stage1();
+</script>
+</body>
+</html>
